@@ -59,13 +59,13 @@ seriesOrder: 3
 
 Series are listed in descending order of name, and notes in the same series in ascending order of `seriesOrder`, so the first entry comes first. Notes without a `seriesOrder` follow the numbered ones in their series, and notes without a series go after every series. Like status, this applies whatever the file explorer is sorted by; your own sort order decides the rest. A series may be a link such as `[[Weekly review]]`. In the file explorer, a note in a series shows the series name where its category would be.
 
-**Labels from frontmatter.** Files are listed in the file explorer as `day category title`, built from the note's properties:
+**Labels from frontmatter.** Files are listed in the file explorer as `date category title`, built from the note's properties:
 
 ```yaml
 ---
 status: IN_PROGRESS
 title: Quarterly planning
-date: 2026-11-11
+created: 2026-11-11
 category: Planning
 ---
 ```
@@ -73,14 +73,14 @@ category: Planning
 shows as **`11`** `Planning` **Quarterly planning**.
 
 - **Title** replaces the file name. Hover the row to see the real file name.
-- **Day** is the day of the month from `date`, always two digits (`05`, `11`). Date and datetime values both work. Only notes with a status show the day, though every note's date still counts for sorting.
+- **Date** is shown in the format chosen in settings. The default shows the day of the month, always two digits (`05`, `11`); presets such as `MM-DD` and `YYYY-MM-DD` are available, or choose **Custom** and enter any [Moment.js format](https://momentjs.com/docs/#/displaying/format/). A note's date is its modified date when it has one, otherwise its created date. The modified date is read from `updated`, `modified`, `updated_at`, `modified_at`, and `lastmod`, with `updated` as the main property; the created date from `created`, `created_at`, and `date`, with `created` as the main property. Within each, properties are read in that order and the first valid date wins. The same date is used for sorting. Date and datetime values both work. Only notes with a status show the date, though every note's date still counts for sorting.
 - **Category** is shown as a small badge. A list of categories is joined with commas, and links such as `[[Planning]]` show their name. A note with a `series` shows the series name here instead.
 
 Each part appears only when the note has it, so a note with nothing but a title shows just the title, and a note with none of them shows its file name as before. Each part can be turned off in settings.
 
 Renaming from the file explorer (F2, or **Rename…** in the context menu) still edits the real file name, never the title.
 
-**Sort by date, category, and title.** When the file explorer is sorted by name (A to Z or Z to A), files are ordered by what you see instead of their file name: by date first (while **Show day** is on, even on notes that do not show their day), then by category (while categories are shown), then by title. Files without a date or category follow the ones that have it in both directions. Notes in a series are not ordered by category. With **Sort by status** or **Sort by series** on, status and then series still come first. Sorting by modified or created time is unaffected.
+**Sort by date, category, and title.** When the file explorer is sorted by name (A to Z or Z to A), files are ordered by what you see instead of their file name: by date first (while **Show date** is on, even on notes that do not show their date), then by category (while categories are shown), then by title. Files without a date or category follow the ones that have it in both directions. Notes in a series are not ordered by category. With **Sort by status** or **Sort by series** on, status and then series still come first. Sorting by modified or created time is unaffected.
 
 ## Settings
 
@@ -96,8 +96,10 @@ Renaming from the file explorer (F2, or **Rename…** in the context menu) still
 | Series order property | `seriesOrder` | Frontmatter property to read. Numbers only. |
 | Show titles | on | Shows the title property in place of the file name. |
 | Title property | `title` | Frontmatter property to read. |
-| Show day | on | Shows the day of the month ahead of the name on notes with a status. |
-| Date property | `date` | Frontmatter property to read. |
+| Show date | on | Shows the date ahead of the name on notes with a status. |
+| Date format | `DD` | Preset format, or Custom. |
+| Custom date format | (blank) | Moment.js format, used when Date format is Custom. Blank shows the day. |
+| Date properties | `updated`, `modified`, `updated_at`, `modified_at`, `lastmod`, then `created`, `created_at`, `date` | Not configurable. The modified date wins over the created date; within each, the first valid date wins. |
 | Show category | on | Shows the category ahead of the name, or the series for notes in one. |
 | Category property | `category` | Frontmatter property to read. |
 | Sort by date, category, and title | on | Applies only while the explorer is sorted by name. |

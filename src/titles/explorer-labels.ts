@@ -1,13 +1,13 @@
 import { Component, TFile, setTooltip, type App } from 'obsidian';
 import { around } from 'monkey-around';
-import type { Label } from './label-index';
 
 const FILE_EXPLORER_VIEW_TYPE = 'file-explorer';
 
 /** Marks rows whose tooltip this feature set, so teardown removes only ours. */
 const TOOLTIP_ATTR = 'data-workholic-tooltip';
 
-const DAY_CLASS = 'workholic-label-day';
+/** Kept from when only the day was shown, so existing CSS snippets still apply. */
+const DATE_CLASS = 'workholic-label-day';
 const CATEGORY_CLASS = 'workholic-label-category';
 
 /** The shape of a file explorer file row. Not part of the public API. */
@@ -28,16 +28,25 @@ interface FileExplorerViewInternals {
 export interface LabelOptions {
 	/** Show the title in place of the file name. */
 	title: boolean;
-	/** Show the day of the month ahead of the name. */
-	day: boolean;
+	/** Show the formatted date ahead of the name. */
+	date: boolean;
 	/** Show the category ahead of the name. */
 	category: boolean;
 }
 
-export type LabelResolver = (path: string) => Label | null;
+/** What a file explorer row shows, ready to render. */
+export interface RowLabel {
+	/** Display title, shown in place of the file name. */
+	title: string | null;
+	/** The date, already formatted for display. */
+	date: string | null;
+	category: string | null;
+}
+
+export type LabelResolver = (path: string) => RowLabel | null;
 
 /**
- * Relabels file explorer rows from frontmatter: `11 category title`, where
+ * Relabels file explorer rows from frontmatter: `date category title`, where
  * each part appears only when the note has it and its option is on. Hovering
  * a row shows the real file name whenever the title replaced it.
  *
@@ -46,7 +55,7 @@ export type LabelResolver = (path: string) => Label | null;
  * `updateTitle()`, so wrapping `getTitle` changes the label everywhere the
  * explorer draws it, including after Obsidian's own re-renders.
  *
- * The day and category are separate elements placed before the label, not
+ * The date and category are separate elements placed before the label, not
  * part of its text. That keeps them out of the rename editor and lets each be
  * styled on its own (see `styles.css`). They live on the row's own element,
  * which belongs to one file for its whole life, so virtualization does not
@@ -63,7 +72,7 @@ export type LabelResolver = (path: string) => Label | null;
  */
 export class ExplorerLabels extends Component {
 	private uninstall: (() => void) | null = null;
-	private options: LabelOptions = { title: false, day: false, category: false };
+	private options: LabelOptions = { title: false, date: false, category: false };
 	private unavailable = false;
 
 	constructor(
@@ -120,8 +129,8 @@ export class ExplorerLabels extends Component {
 	}
 
 	private wanted(): boolean {
-		const { title, day, category } = this.options;
-		return !this.unavailable && (title || day || category);
+		const { title, date, category } = this.options;
+		return !this.unavailable && (title || date || category);
 	}
 
 	private view(): FileExplorerViewInternals | null {
@@ -195,11 +204,11 @@ export class ExplorerLabels extends Component {
 		this.refresh();
 	}
 
-	/** Adds, updates, or removes the day and category ahead of the label. */
+	/** Adds, updates, or removes the date and category ahead of the label. */
 	private syncParts(item: FileItemInternals): void {
 		const label = this.resolve(item.file.path);
 
-		syncPart(item, DAY_CLASS, this.options.day ? label?.day : null);
+		syncPart(item, DATE_CLASS, this.options.date ? label?.date : null);
 		syncPart(
 			item,
 			CATEGORY_CLASS,
@@ -214,7 +223,7 @@ export class ExplorerLabels extends Component {
 		this.uninstall = null;
 
 		for (const item of this.fileItems()) {
-			syncPart(item, DAY_CLASS, null);
+			syncPart(item, DATE_CLASS, null);
 			syncPart(item, CATEGORY_CLASS, null);
 
 			if (item.selfEl.hasAttribute(TOOLTIP_ATTR)) {
@@ -245,9 +254,9 @@ function isFileItem(item: unknown): item is FileItemInternals {
 /**
  * Keeps one part element in front of the label in step with `text`: created
  * on demand, updated only when the text differs, removed when there is none.
- * Category sits directly before the label, and day before category (or before
- * the label when there is no category), so the order is always day, category,
- * title.
+ * Category sits directly before the label, and date before category (or
+ * before the label when there is no category), so the order is always date,
+ * category, title.
  */
 function syncPart(
 	item: FileItemInternals,
@@ -265,7 +274,7 @@ function syncPart(
 	if (!el) {
 		el = createSpan({ cls });
 		const anchor =
-			cls === DAY_CLASS
+			cls === DATE_CLASS
 				? (selfEl.querySelector(`:scope > .${CATEGORY_CLASS}`) ?? innerEl)
 				: innerEl;
 		selfEl.insertBefore(el, anchor);

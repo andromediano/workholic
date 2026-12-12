@@ -5,6 +5,16 @@ import {
 } from 'obsidian';
 import type { IndicatorStyle } from './decoration/status-decorator';
 import type WorkholicPlugin from './main';
+import {
+	CUSTOM_DATE_FORMAT,
+	DEFAULT_DATE_FORMAT,
+	dateFormatOptions,
+} from './titles/date-format';
+import {
+	CREATED_PROPERTIES,
+	DATE_PROPERTIES,
+	UPDATED_PROPERTIES,
+} from './titles/label-index';
 
 export interface WorkholicSettings {
 	property: string;
@@ -18,7 +28,9 @@ export interface WorkholicSettings {
 	showTitles: boolean;
 	titleProperty: string;
 	showDay: boolean;
-	dateProperty: string;
+	/** A preset Moment.js format, or `custom` to use `customDateFormat`. */
+	dateFormat: string;
+	customDateFormat: string;
 	showCategory: boolean;
 	categoryProperty: string;
 	sortByLabel: boolean;
@@ -36,7 +48,8 @@ export const DEFAULT_SETTINGS: WorkholicSettings = {
 	showTitles: true,
 	titleProperty: 'title',
 	showDay: true,
-	dateProperty: 'date',
+	dateFormat: DEFAULT_DATE_FORMAT,
+	customDateFormat: '',
 	showCategory: true,
 	categoryProperty: 'category',
 	sortByLabel: true,
@@ -48,11 +61,13 @@ export const PROPERTY_SETTINGS = [
 	'seriesProperty',
 	'seriesOrderProperty',
 	'titleProperty',
-	'dateProperty',
 	'categoryProperty',
 ] as const;
 
 export type PropertySetting = (typeof PROPERTY_SETTINGS)[number];
+
+const quoted = (properties: readonly string[]): string =>
+	properties.map((property) => `"${property}"`).join(', ');
 
 const validateProperty = (value: string): string | undefined =>
 	value.trim().length > 0 ? undefined : 'Enter a property name.';
@@ -156,20 +171,39 @@ export class WorkholicSettingTab extends PluginSettingTab {
 				},
 			},
 			{
-				name: 'Show day',
-				desc: 'Show the day of the month from a date property ahead of the name, such as 11 for 2026-11-11. Only notes with a status show the day.',
+				name: 'Show date',
+				desc: 'Show the note date ahead of the name, in the date format below. Only notes with a status show the date.',
+				aliases: ['day'],
 				control: { type: 'toggle', key: 'showDay' },
 			},
 			{
-				name: 'Date property',
-				desc: 'Frontmatter property that holds the date.',
+				name: 'Date format',
+				desc: 'How the date is shown. Choose Custom to enter your own format.',
 				visible: () => this.plugin.settings.showDay,
 				control: {
-					type: 'text',
-					key: 'dateProperty',
-					placeholder: DEFAULT_SETTINGS.dateProperty,
-					validate: validateProperty,
+					type: 'dropdown',
+					key: 'dateFormat',
+					defaultValue: DEFAULT_SETTINGS.dateFormat,
+					options: dateFormatOptions(),
 				},
+			},
+			{
+				name: 'Custom date format',
+				desc: 'A Moment.js format, such as YYYY-MM-DD or MMM D. A date without a time shows its time as 00:00. Leave blank to show the day.',
+				visible: () =>
+					this.plugin.settings.showDay &&
+					this.plugin.settings.dateFormat === CUSTOM_DATE_FORMAT,
+				control: {
+					type: 'text',
+					key: 'customDateFormat',
+					placeholder: DEFAULT_DATE_FORMAT,
+				},
+			},
+			{
+				name: 'Date properties',
+				desc: `A note's date is its modified date when it has one, otherwise its created date. The modified date is read from ${quoted(UPDATED_PROPERTIES)}, with "updated" as the main property. The created date is read from ${quoted(CREATED_PROPERTIES)}, with "created" as the main property. Within each, properties are read in that order and the first valid date wins. Both the shown date and the sort use this date. Date and datetime values both work, such as 2026-11-11 or 2026-11-11T09:30.`,
+				aliases: [...DATE_PROPERTIES],
+				visible: () => this.plugin.settings.showDay,
 			},
 			{
 				name: 'Show category',
@@ -189,7 +223,7 @@ export class WorkholicSettingTab extends PluginSettingTab {
 			},
 			{
 				name: 'Sort by date, category, and title',
-				desc: 'When the file explorer is sorted by name, order files by date when Show day is on, then by category when categories are shown, then by their displayed title. Files without a date or category go after the ones that have it. Notes in a series are not ordered by category.',
+				desc: 'When the file explorer is sorted by name, order files by date when Show date is on, then by category when categories are shown, then by their displayed title. Files without a date or category go after the ones that have it. Notes in a series are not ordered by category.',
 				visible: () =>
 					this.plugin.settings.showTitles ||
 					this.plugin.settings.showDay ||

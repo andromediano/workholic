@@ -10,16 +10,43 @@ export interface Label {
 	 * is given. Zero-padded, so plain string comparison orders it correctly.
 	 */
 	date: string | null;
-	/** Day of the month, zero-padded to two digits. */
-	day: string | null;
 	category: string | null;
 }
 
 export interface LabelProperties {
 	title: string;
-	date: string;
 	category: string;
 }
+
+/**
+ * Frontmatter properties that hold when a note was last modified, in order of
+ * precedence. `updated` is the main one; the others are read as the same
+ * property, since notes written by other tools or templates use them.
+ */
+export const UPDATED_PROPERTIES = [
+	'updated',
+	'modified',
+	'updated_at',
+	'modified_at',
+	'lastmod',
+] as const;
+
+/**
+ * Frontmatter properties that hold when a note was created, in order of
+ * precedence. `created` is the main one; `created_at` and `date` are read as
+ * the same property.
+ */
+export const CREATED_PROPERTIES = ['created', 'created_at', 'date'] as const;
+
+/**
+ * Where a note's date comes from: the modified date when the note has one,
+ * otherwise the created date. The first property that holds a valid date
+ * wins.
+ */
+export const DATE_PROPERTIES = [
+	...UPDATED_PROPERTIES,
+	...CREATED_PROPERTIES,
+] as const;
 
 /**
  * Accepts strings and numbers, since YAML turns an unquoted `title: 2024`
@@ -48,16 +75,10 @@ const DATE_PATTERN =
  * properties are both accepted, as are `/` and `.` separators. A `Date` is
  * handled too, in case another tool wrote the cache.
  */
-export function normalizeDate(
-	raw: unknown,
-): { date: string; day: string } | null {
+export function normalizeDate(raw: unknown): string | null {
 	if (raw instanceof Date) {
 		if (Number.isNaN(raw.getTime())) return null;
-		const day = pad(raw.getDate());
-		return {
-			date: `${raw.getFullYear()}-${pad(raw.getMonth() + 1)}-${day}`,
-			day,
-		};
+		return `${raw.getFullYear()}-${pad(raw.getMonth() + 1)}-${pad(raw.getDate())}`;
 	}
 
 	if (typeof raw !== 'string') return null;
@@ -75,7 +96,18 @@ export function normalizeDate(
 		date += `T${pad(Number(hour))}:${minute}:${second ?? '00'}`;
 	}
 
-	return { date, day: pad(d) };
+	return date;
+}
+
+/** The first date found in `DATE_PROPERTIES`, or null when none holds one. */
+export function readDate(
+	frontmatter: FrontMatterCache | undefined,
+): string | null {
+	for (const property of DATE_PROPERTIES) {
+		const date = normalizeDate(frontmatter?.[property]);
+		if (date !== null) return date;
+	}
+	return null;
 }
 
 const WIKILINK_PATTERN = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/;
@@ -107,17 +139,12 @@ export function normalizeCategory(raw: unknown): string | null {
 function labelFrom(properties: LabelProperties) {
 	return (frontmatter: FrontMatterCache | undefined): Label | null => {
 		const title = normalizeText(frontmatter?.[properties.title]);
-		const date = normalizeDate(frontmatter?.[properties.date]);
+		const date = readDate(frontmatter);
 		const category = normalizeCategory(frontmatter?.[properties.category]);
 
 		if (title === null && date === null && category === null) return null;
 
-		return {
-			title,
-			date: date?.date ?? null,
-			day: date?.day ?? null,
-			category,
-		};
+		return { title, date, category };
 	};
 }
 
@@ -125,13 +152,12 @@ function sameLabel(a: Label, b: Label): boolean {
 	return (
 		a.title === b.title &&
 		a.date === b.date &&
-		a.day === b.day &&
 		a.category === b.category
 	);
 }
 
 const keyOf = (properties: LabelProperties): string =>
-	JSON.stringify([properties.title, properties.date, properties.category]);
+	JSON.stringify([properties.title, properties.category]);
 
 /** Each Markdown file's title, date, and category, read on demand. */
 export class LabelIndex extends FrontmatterIndex<Label> {

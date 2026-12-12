@@ -11,13 +11,15 @@ import { StatusDecorator } from './decoration/status-decorator';
 import { ExplorerSorter, type NameSortKey } from './sorting/explorer-patch';
 import { StatusPickerModal } from './ui/status-picker';
 import { applyStatus } from './status/write-status';
+import { LabelIndex, type LabelProperties } from './titles/label-index';
 import {
-	LabelIndex,
-	type Label,
-	type LabelProperties,
-} from './titles/label-index';
+	CUSTOM_DATE_FORMAT,
+	DATE_FORMAT_PRESETS,
+	formatDate,
+	resolveDateFormat,
+} from './titles/date-format';
 import { SeriesIndex, type SeriesProperties } from './series/series-index';
-import { ExplorerLabels } from './titles/explorer-labels';
+import { ExplorerLabels, type RowLabel } from './titles/explorer-labels';
 
 const INDICATOR_STYLES = new Set(['icon', 'bar', 'badge', 'bar-icon']);
 
@@ -39,6 +41,11 @@ const isBooleanSetting = (key: string): key is BooleanSetting =>
 
 const isPropertySetting = (key: string): key is PropertySetting =>
 	(PROPERTY_SETTINGS as readonly string[]).includes(key);
+
+const DATE_FORMAT_CHOICES = new Set<string>([
+	...DATE_FORMAT_PRESETS,
+	CUSTOM_DATE_FORMAT,
+]);
 
 export default class WorkholicPlugin extends Plugin {
 	settings!: WorkholicSettings;
@@ -172,6 +179,12 @@ export default class WorkholicPlugin extends Plugin {
 			if (typeof value !== 'string' || !INDICATOR_STYLES.has(value)) return;
 			this.settings.indicatorStyle =
 				value as WorkholicSettings['indicatorStyle'];
+		} else if (key === 'dateFormat') {
+			if (typeof value !== 'string' || !DATE_FORMAT_CHOICES.has(value)) return;
+			this.settings.dateFormat = value;
+		} else if (key === 'customDateFormat') {
+			if (typeof value !== 'string') return;
+			this.settings.customDateFormat = value;
 		} else {
 			return;
 		}
@@ -192,7 +205,7 @@ export default class WorkholicPlugin extends Plugin {
 
 		this.labels.configure({
 			title: showTitles,
-			day: showDay,
+			date: showDay,
 			category: showCategory,
 		});
 		this.sorter.configure({
@@ -216,27 +229,36 @@ export default class WorkholicPlugin extends Plugin {
 	/**
 	 * What a row shows. A note in a series shows the series name where the
 	 * category would go, since the series says more about where it belongs.
-	 * Only a note with a status shows its day: the day dates a piece of work,
-	 * so a note outside the workflow shows none. Its date still counts for
-	 * sorting.
+	 * Only a note with a status shows its date, in the format chosen in
+	 * settings: the date dates a piece of work, so a note outside the workflow
+	 * shows none. Its date still counts for sorting.
 	 */
-	private displayLabel(path: string): Label | null {
+	private displayLabel(path: string): RowLabel | null {
 		const label = this.labelIndex.get(path);
 		const series = this.seriesIndex.get(path);
 		const hasStatus = this.index.get(path) !== null;
-		if (!series && hasStatus) return label;
 
 		const title = label?.title ?? null;
-		const day = hasStatus ? (label?.day ?? null) : null;
+		const date =
+			hasStatus && label?.date
+				? formatDate(label.date, this.dateFormat())
+				: null;
 		const category = series?.name ?? label?.category ?? null;
-		if (title === null && day === null && category === null) return null;
+		if (title === null && date === null && category === null) return null;
 
-		return { title, date: label?.date ?? null, day, category };
+		return { title, date, category };
+	}
+
+	private dateFormat(): string {
+		return resolveDateFormat(
+			this.settings.dateFormat,
+			this.settings.customDateFormat,
+		);
 	}
 
 	/**
-	 * Name sorting follows the label settings: the date counts while days are
-	 * turned on (even on notes without a status, which hide their day), the
+	 * Name sorting follows the label settings: the date counts while dates are
+	 * turned on (even on notes without a status, which hide their date), the
 	 * category while categories are displayed, and the title while titles are
 	 * displayed. A note in a series is not
 	 * ordered by category at all: its row shows the series instead, and
@@ -265,7 +287,6 @@ export default class WorkholicPlugin extends Plugin {
 	private labelProperties(): LabelProperties {
 		return {
 			title: this.propertyName('titleProperty'),
-			date: this.propertyName('dateProperty'),
 			category: this.propertyName('categoryProperty'),
 		};
 	}
@@ -277,8 +298,14 @@ export default class WorkholicPlugin extends Plugin {
 	}
 
 	private async loadSettings(): Promise<void> {
-		const stored = (await this.loadData()) as Partial<WorkholicSettings>;
-		this.settings = { ...DEFAULT_SETTINGS, ...stored };
+		const stored = (await this.loadData()) as
+			| (Partial<WorkholicSettings> & { dateProperty?: unknown })
+			| null;
+
+		// The date property is no longer configurable; drop the setting an
+		// earlier version stored so it is not written back.
+		const { dateProperty: _dateProperty, ...rest } = stored ?? {};
+		this.settings = { ...DEFAULT_SETTINGS, ...rest };
 
 		// Data written by an earlier version may name a preset that no longer
 		// exists; fall back rather than emitting an unknown attribute.
