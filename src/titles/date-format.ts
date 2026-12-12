@@ -1,4 +1,23 @@
-import { moment } from 'obsidian';
+import { moment as obsidianMoment } from 'obsidian';
+
+/** The part of a Moment.js date this module uses. */
+interface ParsedDate {
+	isValid(): boolean;
+	format(format: string): string;
+}
+
+/**
+ * Obsidian re-exports Moment.js, but its typings come from the `moment`
+ * package, which is only a transitive dependency. Where that package is not
+ * installed (such as in automated plugin review), the export resolves to an
+ * error type and every use of it is reported as unsafe. Declaring the one
+ * call this module makes keeps it type-checked either way.
+ */
+const moment = obsidianMoment as unknown as (
+	input: string,
+	formats: string[],
+	strict: boolean,
+) => ParsedDate;
 
 /** The dropdown value that switches to a format the user types in. */
 export const CUSTOM_DATE_FORMAT = 'custom';
